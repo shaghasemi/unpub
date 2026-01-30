@@ -1,0 +1,5 @@
+analyzer:
+  exclude:
+    - lib/src/static/**
+  errors:
+    unused_element: ignore

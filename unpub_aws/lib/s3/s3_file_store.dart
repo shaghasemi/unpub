@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:cli';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:minio/minio.dart';
 import 'package:unpub/unpub.dart';
@@ -17,13 +17,15 @@ class S3Store extends PackageStore {
   Minio? minio;
   Map<String, String>? environment;
 
-  S3Store(this.bucketName,
-      {this.region,
-        this.getObjectPath,
-        this.endpoint,
-        this.credentials,
-        this.minio, this.environment}) {
-
+  S3Store(
+    this.bucketName, {
+    this.region,
+    this.getObjectPath,
+    this.endpoint,
+    this.credentials,
+    this.minio,
+    this.environment,
+  }) {
     final env = environment ?? Platform.environment;
 
     // Check for env vars or container credentials if none were provided.
@@ -45,18 +47,56 @@ class S3Store extends PackageStore {
     }
   }
 
+  /// Creates an S3Store, resolving credentials from the environment
+  /// (including ECS/container credentials) asynchronously when needed.
+  static Future<S3Store> create(
+    String bucketName, {
+    String? region,
+    String Function(String name, String version)? getObjectPath,
+    String? endpoint,
+    AwsCredentials? credentials,
+    Minio? minio,
+    Map<String, String>? environment,
+  }) async {
+    final env = environment ?? Platform.environment;
+    credentials ??= await AwsCredentials.fromEnvironment(env);
+    minio ??= Minio(
+      endPoint: endpoint ?? env['AWS_S3_ENDPOINT'] ?? 's3.amazonaws.com',
+      region: region ?? env['AWS_DEFAULT_REGION'],
+      accessKey: credentials.awsAccessKeyId ?? '',
+      secretKey: credentials.awsSecretAccessKey ?? '',
+    );
+    return S3Store(
+      bucketName,
+      region: region,
+      getObjectPath: getObjectPath,
+      endpoint: endpoint,
+      credentials: credentials,
+      minio: minio,
+      environment: environment,
+    );
+  }
+
   String _getObjectKey(String name, String version) {
     return getObjectPath?.call(name, version) ?? '$name/$name-$version.tar.gz';
   }
 
   @override
   Future<void> upload(String name, String version, List<int> content) async {
+    final bytes = content is Uint8List ? content : Uint8List.fromList(content);
     await minio!.putObject(
-        bucketName, _getObjectKey(name, version), Stream.value(content));
+      bucketName,
+      _getObjectKey(name, version),
+      Stream.value(bytes),
+    );
   }
 
   @override
-  Stream<List<int>> download(String name, String version) {
-    return waitFor(minio!.getObject(bucketName, _getObjectKey(name, version)));
+  Stream<List<int>> download(String name, String version) async* {
+    final stream = await minio!.getObject(
+      bucketName,
+      _getObjectKey(name, version),
+    );
+    yield* stream;
   }
 }

@@ -27,7 +27,7 @@ Dart API is also available for further customization.
 import 'package:mongo_dart/mongo_dart.dart';
 import 'package:unpub/unpub.dart' as unpub;
 
-main(List<String> args) async {
+void main(List<String> args) async {
   final db = Db('mongodb://localhost:27017/dart_pub');
   await db.open(); // make sure the MongoDB connection opened
 
